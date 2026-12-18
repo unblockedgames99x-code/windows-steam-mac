@@ -2,7 +2,7 @@
 
 A one-click macOS app that runs the **Windows version of Steam** using Wine. Use it to play Windows-only Steam games on a Mac, for example with friends on PC.
 
-It's free and light: the app is a 3 KB script. On first launch it downloads everything it needs into `~/Library/Application Support/WindowsSteam`. After that, one click starts Steam.
+It's free and light: the app is a small script plus a 60 KB helper. On first launch it downloads everything it needs into `~/Library/Application Support/WindowsSteam`. After that, one click starts Steam.
 
 > ⚠️ Not affiliated with Valve, Steam, CodeWeavers or Apple. Use at your own risk.
 
@@ -25,7 +25,7 @@ It's free and light: the app is a 3 KB script. On first launch it downloads ever
 **Performance settings:**
 - Wine logging is off.
 - The Steam overlay is off.
-- Steam's built-in browser runs in a crash-safe mode (`-no-cef-sandbox -cef-single-process -cef-disable-gpu`).
+- Steam's built-in browser runs in software mode so its window isn't black. Steam doesn't pass the GPU-off flags to its browser (`steamwebhelper.exe`), so a tiny helper ([source](wrapper/steamwebhelper.c)) takes its place and starts the real one with `--disable-gpu --single-process`. The app re-applies it whenever Steam updates.
 - Retina scaling is off.
 - Steam runs inside a Wine virtual desktop sized to the screen.
 

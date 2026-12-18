@@ -187,9 +187,50 @@ DESK="$(/usr/bin/osascript -l JavaScript -e 'ObjC.import("AppKit"); var f = $.NS
 # CEF (Steam's built-in browser) flags avoid the steamwebhelper crash under Wine.
 STEAM_ARGS=(-no-cef-sandbox -cef-single-process -cef-disable-gpu -cef-disable-gpu-compositing -noverifyfiles)
 
+# ---------- Black-window fix: steamwebhelper wrapper ----------
+# Steam doesn't pass the GPU-off flags to its browser process, which then paints a
+# black window under Wine. Our wrapper (Resources/steamwebhelper.exe) takes the
+# original's place and starts it as steamwebhelper_real.exe with software rendering.
+WRAP="$(cd "$(dirname "$0")/../Resources" 2>/dev/null && pwd)/steamwebhelper.exe"
+CEF_ROOT="$PREFIX/drive_c/Program Files (x86)/Steam/bin/cef"
+
+patch_webhelper() { # returns 0 if it replaced anything
+  local d h changed=1
+  [ -f "$WRAP" ] || return 1
+  for d in "$CEF_ROOT"/cef.win*; do
+    h="$d/steamwebhelper.exe"
+    [ -f "$h" ] || continue
+    cmp -s "$h" "$WRAP" && continue                 # already ours
+    /usr/bin/file "$h" | grep -q 'PE32+' || continue # wrapper is 64-bit only
+    mv -f "$h" "$d/steamwebhelper_real.exe" && cp -f "$WRAP" "$h" && changed=0
+    echo "patched webhelper in $d"
+  done
+  return $changed
+}
+patch_webhelper || true
+
 notify "Starting Steam..."
 cd "$PREFIX/drive_c" || true
 nohup /usr/bin/arch -x86_64 "$WINE_BIN" explorer.exe "/desktop=WindowsSteam,$DESK" \
   "C:\\Program Files (x86)\\Steam\\steam.exe" "${STEAM_ARGS[@]}" >>"$LOG" 2>&1 &
+disown
+
+# Watcher: Steam downloads its browser on first run and can restore the original on
+# update. Re-apply the wrapper and restart the browser process so Steam relaunches it.
+(
+  trap - EXIT; trap '' HUP
+  sleep 15; misses=0
+  while [ "$misses" -lt 5 ]; do
+    if pgrep -if 'steam\.exe' >/dev/null 2>&1; then
+      misses=0
+      if patch_webhelper; then
+        pkill -if 'steamwebhelper\.exe' 2>/dev/null || true   # Steam restarts it via the wrapper
+      fi
+    else
+      misses=$((misses + 1))
+    fi
+    sleep 3
+  done
+) >>"$LOG" 2>&1 &
 disown
 exit 0
